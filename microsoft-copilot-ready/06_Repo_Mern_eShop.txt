@@ -1,0 +1,3454 @@
+REPOSITORY FLATTENED SNAPSHOT: Mern_eShop-main
+Author / GitHub: Nishu Kumari Sinha (https://github.com/nishu123a)
+Description: Full-stack MERN e-commerce application snapshot (React 18, Express controllers/routes, Mongoose/MongoDB models, JWT auth, Formidable photo upload, bulkWrite stock update, Stripe PaymentIntents). Hardcoded secrets redacted.
+Total Files Included: 51
+Excluded: node_modules, .next, target, .git, .idea, .mvn, bin, uploads, public, package-lock.json, .env, binary assets, build scripts.
+Deduplicated Root Files (byte-identical to src/*): admin/AddCategory.js, admin/AddProduct.js, admin/helper/adminapicall.js, admin/ManageCategories.js, admin/ManageOrders.js, admin/ManageProducts.js, admin/UpdateProduct.js, auth/helper/AdminRoutes.js, auth/helper/index.js, auth/helper/PrivateRoutes.js, core/Base.js, core/Card.js, core/Cart.js, core/helper/cartHelper.js, core/helper/coreapicalls.js, core/helper/ImageHelper.js, core/Home.js, core/Menu.js, core/orderForm.js, user/AdminDashBoard.js, user/helper/userapicalls.js, user/Signin.js, user/Signup.js, user/updatePassword.js, user/UserDashBoard.js
+
+================================================================================
+FILE INDEX
+================================================================================
+  1. App.js
+  2. backend.js
+  3. controllers/auth.js
+  4. controllers/category.js
+  5. controllers/order.js
+  6. controllers/product.js
+  7. controllers/user.js
+  8. models/category.js
+  9. models/order.js
+ 10. models/product.js
+ 11. models/user.js
+ 12. package.json
+ 13. README.md
+ 14. routes/auth.js
+ 15. routes/category.js
+ 16. routes/order.js
+ 17. routes/payment.js
+ 18. routes/product.js
+ 19. routes/reset-password.js
+ 20. routes/user.js
+ 21. src/admin/AddCategory.js
+ 22. src/admin/AddProduct.js
+ 23. src/admin/helper/adminapicall.js
+ 24. src/admin/ManageCategories.js
+ 25. src/admin/ManageOrders.js
+ 26. src/admin/ManageProducts.js
+ 27. src/admin/UpdateProduct.js
+ 28. src/App.js
+ 29. src/auth/helper/AdminRoutes.js
+ 30. src/auth/helper/index.js
+ 31. src/auth/helper/PrivateRoutes.js
+ 32. src/backend.js
+ 33. src/core/Base.js
+ 34. src/core/Card.js
+ 35. src/core/Cart.js
+ 36. src/core/helper/cartHelper.js
+ 37. src/core/helper/coreapicalls.js
+ 38. src/core/helper/ImageHelper.js
+ 39. src/core/Home.js
+ 40. src/core/Menu.js
+ 41. src/core/orderForm.js
+ 42. src/index.js
+ 43. src/Routes.js
+ 44. src/style.css
+ 45. src/styles.css
+ 46. src/user/AdminDashBoard.js
+ 47. src/user/helper/userapicalls.js
+ 48. src/user/Signin.js
+ 49. src/user/Signup.js
+ 50. src/user/updatePassword.js
+ 51. src/user/UserDashBoard.js
+
+================================================================================
+FILE: App.js
+================================================================================
+import React from "react";
+
+export default function App() {
+  return (
+    <div>
+      <h1>Hi</h1>
+    </div>
+  );
+}
+ 
+
+================================================================================
+FILE: backend.js
+================================================================================
+export const API = process.env.REACT_APP_BACKEND;
+
+
+================================================================================
+FILE: controllers/auth.js
+================================================================================
+const User = require("../models/user");
+const { check, validationResult } = require("express-validator");
+var jwt = require("jsonwebtoken");
+var expressJwt = require("express-jwt");
+
+exports.signup = (req, res) => {
+  const errors = validationResult(req);
+
+  if (!errors.isEmpty()) {
+    return res.status(422).json({
+      error: errors.array()[0].msg
+    });
+  }
+
+  const user = new User(req.body);
+  user.save((err, user) => {
+    if (err) {
+      return res.status(400).json({
+        err: "NOT able to save user in DB"
+      });
+    }
+    res.json({
+      name: user.name,
+      email: user.email,
+      id: user._id
+    });
+  });
+};
+
+exports.signin = (req, res) => {
+  const errors = validationResult(req);
+  const { email, password } = req.body;
+
+  if (!errors.isEmpty()) {
+    return res.status(422).json({
+      error: errors.array()[0].msg
+    });
+  }
+
+  User.findOne({ email }, (err, user) => {
+    if (err || !user) {
+      return res.status(400).json({
+        error: "USER email does not exists"
+      });
+    }
+
+    if (!user.autheticate(password)) {
+      return res.status(401).json({
+        error: "Email and password do not match"
+      });
+    }
+
+    //create token
+    const token = jwt.sign({ _id: user._id }, process.env.SECRET);
+    //put token in cookie
+    res.cookie("token", token, { expire: new Date() + 9999 });
+
+    //send response to front end
+    const { _id, name, email, role } = user;
+    return res.json({ token, user: { _id, name, email, role } });
+  });
+};
+
+exports.signout = (req, res) => {
+  res.clearCookie("token");
+  res.json({
+    message: "User signout successfully"
+  });
+};
+
+//protected routes
+exports.isSignedIn = expressJwt({
+  secret: process.env.SECRET,
+  userProperty: "auth"
+});
+
+exports.isAuthenticated = (req, res, next) => {
+  if (!(req.profile && req.auth && req.profile._id == req.auth._id)) {
+    return res.status(403).json({
+      error: "ACCESS DENIED"
+    });
+  }
+  next();
+};
+
+exports.isAdmin = (req, res, next) => {
+  if (req.profile.role === 0) {
+    return res.status(403).json({
+      error: "You are not ADMIN, Access denied"
+    });
+  }
+  next();
+};
+
+
+================================================================================
+FILE: controllers/category.js
+================================================================================
+const Category  =require("../models/category");
+
+exports.getCategoryById = (req, res, next, id) => {
+  Category.findById(id).exec((err, cate) => {
+    if (err || !cate) {
+      return res.status(400).json({
+        error: "Category not found in DB"
+      });
+    }
+    req.category = cate;
+    next();
+  }); 
+};
+
+exports.createCategory = (req, res) => {
+  req.profile.updatedAt = undefined;
+
+  const category = new Category(req.body);
+  category.save((err, category) => {
+    if (err) {
+      return res.status(400).json({
+        error: "NOT able to save category in DB"
+      });
+    }
+    res.json({ category });
+  });
+};
+
+exports.getCategory = (req, res) => {
+  return res.json(req.category);
+};
+
+exports.getAllCategory = (req, res) => {
+  Category.find().exec((err, categories) => {
+    if (err) {
+      return res.status(400).json({
+        error: "NO categories found"
+      });
+    }
+    res.json(categories);
+  });
+};
+
+exports.updateCategory = (req, res) => {
+  const category = req.category;
+
+  if (!category) {
+    return res.status(404).json({
+      error: "Category not found",
+    });
+  }
+
+  // Update the category's name if req.body.name is provided
+  if (req.body.name) {
+    category.name = req.body.name;
+  }
+
+  if(category.name === req.body.name){
+    return res.json({
+      message:"both are same",
+    })
+  }
+  // Save the updated category
+  category.save((err, updatedCategory) => {
+    if (err) {
+      return res.status(400).json({
+        error: "Failed to update category",
+      });
+    }
+
+
+    res.json({
+      message: "Category updated successfully",
+      updatedCategory,
+    });
+  });
+};
+
+
+exports.removeCategory = (req, res) => {
+  const category = req.category;
+
+  category.remove((err, category) => {
+    if (err) {
+      return res.status(400).json({
+        error: "Failed to delete this category"
+      });
+    }
+    res.json({
+      message: "Successfull deleted"
+    });
+  });
+
+};
+
+
+================================================================================
+FILE: controllers/order.js
+================================================================================
+const { Order, ProductCart } = require("../models/order");
+const _ =require("lodash");
+exports.getOrderById = (req, res, next, id) => {
+  Order.findById(id)
+    .populate("products.product", "name price")
+    .exec((err, order) => {
+      if (err) {
+        return res.status(400).json({
+          error: "NO order found in DB"
+        });
+      }
+      req.order = order;
+      next();
+    });
+};
+
+exports.createOrder = (req, res) => {
+  req.body.order.user = req.profile;
+  const order = new Order(req.body.order);
+  order.save((err, order) => {
+    if (err) {
+      return res.status(400).json({
+        error: "Failed to save your order in DB"
+      });
+    }
+    res.json(order);
+  });
+};
+
+
+
+exports.getAllOrders = (req, res) => {
+  Order.find()
+    .populate("user", "_id name")
+    .exec((err, orders) => {
+      if (err) {
+        return res.status(400).json({
+          error: "Error fetching orders from DB"
+        });
+      }
+      res.json(orders);
+    });
+};
+
+exports.getOrderStatus = (req, res) => {
+  res.json(Order.schema.path("status").enumValues);
+};
+
+exports.updateStatus = (req, res) => {
+  Order.update(
+    { _id: req.body.orderId },
+    { $set: { status: req.body.status } },
+    (err, order) => {
+      if (err) {
+        return res.status(400).json({
+          error: "Cannot update order status"
+        });
+      }
+      res.json(order);
+    }
+  );
+};
+
+
+================================================================================
+FILE: controllers/product.js
+================================================================================
+const Product = require("../models/product");
+const multer = require("multer");
+const Grid = require('gridfs-stream');
+const formidable = require("formidable");
+
+const GridFsStorage = require('multer-gridfs-storage');
+
+const _ = require("lodash");
+const fs = require("fs");
+
+exports.getProductById = (req, res, next, id) => {
+  Product.findById(id)
+    .populate("category")
+    .exec((err, product) => {
+      if (err ||!product) {
+        return res.status(400).json({
+          error: "Product not found"
+        });
+      }
+      req.product = product;
+      next();
+    });
+};
+
+exports.createProduct = (req, res) => {
+  let form = new formidable.IncomingForm();
+  form.keepExtensions = true;
+
+  form.parse(req, (err, fields, file) => {
+    if (err) {
+      return res.status(400).json({
+        error: "problem with image"
+      });
+    }
+    //destructure the fields
+    const { name, description, price, category, stock } = fields;
+
+    if (!name || !description || !price || !category || !stock) {
+      return res.status(400).json({
+        error: "Please include all fields"
+      });
+    }
+
+    let product = new Product(fields);
+
+    //handle file here
+    if (file.photo) {
+      if (file.photo.size > 3000000) {
+        return res.status(400).json({
+          error: "File size too big!"
+        });
+      }
+      product.photo.data = fs.readFileSync(file.photo.path);
+      product.photo.contentType = file.photo.type;
+    }
+    // console.log(product);
+
+    //save to the DB
+    product.save((err, product) => {
+      if (err) {
+        res.status(400).json({
+          error: "Saving tshirt in DB failed"
+        });
+      }
+      res.json(product);
+    });
+  });
+};
+
+exports.getProduct = (req, res) => {
+ req.product.photo = undefined;
+  return res.json(req.product);
+};
+
+//middleware
+
+exports.photo = (req, res, next) => {
+  if (req.product.photo.data) {
+    res.set("Content-Type", req.product.photo.contentType);
+    return res.send(req.product.photo.data);
+  }
+  next();
+};
+exports.updateProduct = (req, res) => {
+  let form = new formidable.IncomingForm();
+  form.keepExtensions = true;
+
+  form.parse(req, (err, fields, file) => {
+    if (err) {
+      return res.status(400).json({
+        error: "problem with image"
+      });
+    }
+
+    //updation code
+    let product = req.product;
+    product = _.extend(product, fields);
+
+    //handle file here
+    if (file.photo) {
+      if (file.photo.size > 3000000) {
+        return res.status(400).json({
+          error: "File size too big!"
+        });
+      }
+      product.photo.data = fs.readFileSync(file.photo.path);
+      product.photo.contentType = file.photo.type;
+    }
+    // console.log(product);
+
+    //save to the DB
+    product.save((err, product) => {
+      if (err) {
+        res.status(400).json({
+          error: "Updation of product failed"
+        });
+      }
+      res.json(product);
+    });
+  });
+};
+
+
+
+// delete controllers
+exports.deleteProduct = (req, res) => {
+  let product = req.product;
+  product.remove((err, deletedProduct) => {
+    if (err) {
+      return res.status(400).json({
+        error: "Failed to delete the product"
+      });
+    }
+    res.json({
+      message: "Deletion was a success",
+      deletedProduct
+    });
+  });
+};
+
+// delete controllers
+
+exports.getAllProducts = (req, res) => {
+  let limit = req.query.limit ? parseInt(req.query.limit) :8;
+  let sortBy = req.query.sortBy ? req.query.sortBy : "_id";
+
+  Product.find()
+    .select("-photo")
+    .populate("category")
+    .sort([[sortBy, "asc"]])
+    .limit(limit)
+    .exec((err, products) => {
+      console.log(err);
+      if (err) {
+        return res.status(400).json({
+          error: "NO product FOUND"
+        });
+      }
+      res.json(products);
+    });
+};
+
+exports.getAllUniqueCategories = (req, res) => {
+  Product.distinct("category", {}, (err, category) => {
+    if (err) {
+      return res.status(400).json({
+        error: "NO category found"
+      });
+    }
+    res.json(category);
+  });
+};
+
+exports.updateStock = (req, res, next) => {
+  let myOperations = req.body.order.products.map(prod => {
+    return {
+      updateOne: {
+        filter: { _id: prod._id },
+        update: { $inc: { stock: -prod.count, sold: +prod.count } }
+      }
+    };
+  });
+
+  Product.bulkWrite(myOperations, {}, (err, products) => {
+    if (err) {
+      return res.status(400).json({
+        error: "Bulk operation failed"
+      });
+    }
+    next();
+  });
+}
+
+================================================================================
+FILE: controllers/user.js
+================================================================================
+const User = require("../models/user");
+const Order = require("../models/order");
+
+exports.getUserById = (req, res, next, id) => {
+  User.findById(id).exec((err, user) => {
+    if (err || !user) {
+      return res.status(400).json({
+        error: "No user was found in DB"
+      });
+    }
+    req.profile = user;
+    next();
+  });
+};
+
+exports.getUser = (req, res) => {
+  req.profile.salt = undefined;
+  req.profile.encry_password = undefined;
+  return res.json(req.profile);
+};
+
+exports.updateUser = (req, res) => {
+  User.findByIdAndUpdate(
+    { _id: req.profile._id },
+    { $set: req.body },
+    { new: true, useFindAndModify: false },
+    (err, user) => {
+      if (err) {
+        return res.status(400).json({
+          error: "You are not authorized to update this user"
+        });
+      }
+      user.salt = undefined;
+      user.encry_password = undefined;
+      res.json(user);
+    }
+  );
+};
+
+exports.userPurchaseList = (req, res) => {
+  Order.find({ user: req.profile._id })
+    .populate("user", "_id name")
+    .exec((err, order) => {
+      if (err) {
+        return res.status(400).json({
+          error: "No Order in this account"
+        });
+      }
+      return res.json(order);
+    });
+};
+
+exports.pushOrderInPurchaseList = (req, res, next) => {
+  const orderData = req.body.order;
+
+  if (!orderData || !Array.isArray(orderData.products)) {
+    return res.status(400).json({
+      error: "Invalid or missing order data in the request."
+    });
+  }
+
+  const purchases = orderData.products.map(product => ({
+    _id: product._id,
+    name: product.name,
+    description: product.description,
+    category: product.category,
+    quantity: product.quantity,
+    amount: orderData.amount,
+    transaction_id: orderData.transaction_id
+  }))
+
+  User.findOneAndUpdate(
+    { _id: req.profile._id },
+    { $push: { purchases: purchases } },
+    { new: true },
+    (err, user) => {
+      if (err) {
+        return res.status(400).json({
+          error: "Unable to save purchase list"
+        });
+      }
+      // Now, the updated user object is available as 'user'
+      next();
+    }
+  );
+};
+
+
+================================================================================
+FILE: models/category.js
+================================================================================
+const mongoose=require('mongoose')
+
+const categorySchema=new mongoose.Schema({
+   name:{
+    type:String,
+    trim:true,
+    required:true,
+    maxlength:32,
+    unique:true
+
+   }
+},{
+    timestamps:true
+});
+
+ module.exports=mongoose.model("Category",categorySchema);//a common pattern in Node.js for exporting a Mongoose model for a "Category" object
+
+================================================================================
+FILE: models/order.js
+================================================================================
+const mongoose=require('mongoose');
+const User=require("./user")
+
+const {ObjectId}=mongoose.Schema
+
+const ProductCartSchema=mongoose.Schema({
+    product:{
+        type:ObjectId, 
+        ref:"Product"
+    },
+    name:{
+        type:String,
+        count:Number,
+        price:Number
+    }
+})
+const ProductCart=mongoose.model("ProductCart",ProductCartSchema);
+const OrderSchema=new mongoose.Schema({
+    products:[ProductCartSchema],
+    transaction_id:{},
+    amount:{
+        type:Number
+    },
+    address:{
+        type:String
+    },
+    //Enum
+    status:{type:String,
+        default:"",
+        enum:["cancelled","Delivered","Shipped","Processing","Received"]
+    },
+    updated:Date,
+    user:{
+        type:ObjectId,
+        ref:"User"
+    }
+
+},{timestamps:true}
+);
+const Order=mongoose.model("Order",OrderSchema);
+module.exports={Order,ProductCart}
+
+================================================================================
+FILE: models/product.js
+================================================================================
+const mongoose = require('mongoose');
+
+const productSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      trim: true,
+      required: true,
+      minlength: 3, // Corrected typo here
+      maxlength: 32,
+    },
+    description: {
+      type: String,
+      trim: true,
+      required: true,
+      maxlength: 2000,
+    },
+    price: {
+      type: Number,
+      trim: true,
+      required: true,
+      maxlength: 32,
+    },
+    category: {
+      type:  mongoose.Schema.Types.ObjectId,
+      ref: 'Category',
+      required: true,
+    },
+    stock: {
+      type: Number,
+      validate: {
+        validator: function (value) {
+          return value >= 0; // You can add custom validation logic here
+        },
+        message: 'Stock must be a non-negative number',
+      },
+    },
+    sold: {
+      type: Number,
+      default: 0,
+    },
+    photo: {
+      data: Buffer,
+      contentType:String,
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
+
+module.exports = mongoose.model('Product', productSchema);
+
+
+================================================================================
+FILE: models/user.js
+================================================================================
+var mongoose = require("mongoose");
+const crypto = require("crypto");
+const uuidv1 = require("uuid/v1");
+
+var userSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: true,
+      maxlength: 32,
+      trim: true
+    },
+    lastname: {
+      type: String,
+      maxlength: 32,
+      trim: true
+    },
+    email: {
+      type: String,
+      trim: true,
+      required: true,
+      unique: true
+    },
+    userinfo: {
+      type: String,
+      trim: true
+    },
+    encry_password: {
+      type: String,
+      required: true
+    },
+    salt: String,
+    role: {
+      type: Number,
+      default: 0
+    },
+    purchases: {
+      type: Array,
+      default: []
+    }
+  },
+  { timestamps: true }
+);
+
+userSchema
+  .virtual("password")
+  .set(function(password) {
+    this._password = password;
+    this.salt = uuidv1();
+    this.encry_password = this.securePassword(password);
+  })
+  .get(function() {
+    return this._password;
+  });
+
+userSchema.methods = {
+  autheticate: function(plainpassword) {
+    return this.securePassword(plainpassword) === this.encry_password;
+  },
+
+  securePassword: function(plainpassword) {
+    if (!plainpassword) return "";
+    try {
+      return crypto
+        .createHmac("sha256", this.salt)
+        .update(plainpassword)
+        .digest("hex");
+    } catch (err) {
+      return "";
+    }
+  }
+};
+
+module.exports = mongoose.model("User", userSchema);
+
+
+================================================================================
+FILE: package.json
+================================================================================
+{
+  "name": "projfrontend",
+  "version": "0.1.0",
+  "private": true,
+  "dependencies": {
+    "@testing-library/jest-dom": "^5.17.0",
+    "@testing-library/react": "^13.4.0",
+    "@testing-library/user-event": "^13.5.0",
+    "axios": "^1.6.0",
+    "moment": "^2.29.4",
+    "query-string": "^8.1.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "react-router-dom": "^5.1.2",
+    "react-scripts": "5.0.1",
+    "react-stripe-checkout": "^2.6.3",
+    "web-vitals": "^2.1.4"
+  },
+  "scripts": {
+    "start": "react-scripts start",
+    "build": "react-scripts build",
+    "test": "react-scripts test",
+    "eject": "react-scripts eject"
+  },
+  "eslintConfig": {
+    "extends": [
+      "react-app",
+      "react-app/jest"
+    ]
+  },
+  "browserslist": {
+    "production": [
+      ">0.2%",
+      "not dead",
+      "not op_mini all"
+    ],
+    "development": [
+      "last 1 chrome version",
+      "last 1 firefox version",
+      "last 1 safari version"
+    ]
+  }
+}
+
+
+================================================================================
+FILE: README.md
+================================================================================
+# Mern_eShop
+# Mern_eShop
+# Mern_eShop
+
+
+================================================================================
+FILE: routes/auth.js
+================================================================================
+var express = require("express");
+var router = express.Router();
+const { check, validationResult } = require("express-validator");
+const { signout, signup, signin, isSignedIn } = require("../controllers/auth");
+
+router.post(
+  "/signup",
+  [
+    check("name", "name should be at least 3 char").isLength({ min: 3 }),
+    check("email", "email is required").isEmail(),
+    check("password", "password should be at least 3 char").isLength({ min: 3 })
+  ],
+  signup
+);
+
+router.post(
+  "/signin",
+  [
+    check("email", "email is required").isEmail(),
+    check("password", "password field is required").isLength({ min: 1 })
+  ],
+  signin
+);
+
+router.get("/signout", signout);
+
+module.exports = router;
+
+
+================================================================================
+FILE: routes/category.js
+================================================================================
+const express = require("express");
+const router = express.Router();
+
+const {
+  getCategoryById,
+  createCategory,
+  getCategory,
+  getAllCategory,
+  updateCategory,
+  removeCategory
+} = require("../controllers/category");
+const { isSignedIn, isAdmin, isAuthenticated } = require("../controllers/auth");
+const { getUserById } = require("../controllers/user");
+
+//params
+router.param("userId", getUserById);
+router.param("categoryId", getCategoryById);
+
+//actual routers goes here
+
+//create
+router.post(
+  "/category/create/:userId",
+  isSignedIn,
+  isAuthenticated,
+  isAdmin,
+  createCategory
+);
+
+//read
+router.get("/category/:categoryId", getCategory);
+router.get("/categories", getAllCategory);
+
+//update
+router.put(
+  "/category/:categoryId/:userId",
+  isSignedIn,
+  isAuthenticated,
+  isAdmin,
+  updateCategory
+);
+
+//delete
+
+router.delete(
+  "/category/:categoryId/:userId",
+  isSignedIn,
+  isAuthenticated,
+  isAdmin,
+  removeCategory
+);
+
+module.exports = router;
+
+
+================================================================================
+FILE: routes/order.js
+================================================================================
+const express = require("express");
+const router = express.Router();
+const { isSignedIn, isAuthenticated, isAdmin } = require("../controllers/auth");
+const { getUserById, pushOrderInPurchaseList } = require("../controllers/user");
+//const { updateStock } = require("../controllers/product");
+//const {updateStock}=require("../controllers/product")
+const {
+  getOrderById,
+  createOrder,
+  getAllOrders,
+  getOrderStatus,
+  updateStatus,
+} = require("../controllers/order");
+
+//params
+router.param("userId", getUserById);
+router.param("orderId", getOrderById);
+
+//Actual routes
+//create
+router.post(
+  "/order/create/:userId",
+  isSignedIn,
+  isAuthenticated,
+  pushOrderInPurchaseList,
+  //updateStock,
+  createOrder
+);
+//read
+router.get(
+  "/order/all/:userId",
+  isSignedIn,
+  isAuthenticated,
+  isAdmin,
+  getAllOrders
+);
+
+//status of order
+router.get(
+  "/order/status/:userId",
+  isSignedIn,
+  isAuthenticated,
+  isAdmin,
+  getOrderStatus
+);
+router.put(
+  "/order/:orderId/status/:userId",
+  isSignedIn,
+  isAuthenticated,
+  isAdmin,
+  updateStatus
+);
+
+module.exports = router;
+
+
+================================================================================
+FILE: routes/payment.js
+================================================================================
+const stripe = require('stripe')([REDACTED_STRIPE_SECRET_KEY]);
+app.post('/payment', async (req, res) => {
+    const { amount, currency } = req.body;
+  
+    try {
+      const paymentIntent = await stripe.paymentIntents.create({
+        amount,
+        currency,
+      });
+  
+      res.json({ clientSecret: paymentIntent.client_secret });
+    } catch (error) {
+      res.status(500).send(error.message);
+    }
+  });
+  
+
+================================================================================
+FILE: routes/product.js
+================================================================================
+const express = require("express");
+const router = express.Router();
+
+const {
+  getProductById,
+  createProduct,
+  getProduct,
+  photo,
+  updateProduct,
+  deleteProduct,
+  getAllProducts,
+  getAllUniqueCategories
+} = require("../controllers/product");
+const { isSignedIn, isAuthenticated, isAdmin } = require("../controllers/auth");
+const { getUserById } = require("../controllers/user");
+
+//all of params
+router.param("userId", getUserById);
+router.param("productId", getProductById);
+
+//all of actual routes
+//create route
+router.post(
+  "/product/create/:userId",
+  isSignedIn,
+  isAuthenticated,
+  isAdmin,
+  createProduct
+);
+
+// read routes
+router.get("/product/:productId", getProduct);
+//router.get("/product/photo/:productId", photo);
+
+//delete route
+router.delete(
+  "/product/:productId/:userId",
+  isSignedIn,
+  isAuthenticated,
+  isAdmin,
+  deleteProduct
+);
+
+//update route
+router.put(
+  "/product/:productId/:userId",
+  isSignedIn,
+  isAuthenticated,
+  isAdmin,
+  updateProduct
+);
+
+router.get("/product/photo/:productId", photo);
+
+//listing route
+router.get("/products", getAllProducts);
+
+router.get("/products/categories", getAllUniqueCategories);
+
+module.exports = router;
+
+
+================================================================================
+FILE: routes/reset-password.js
+================================================================================
+const express = require("express");
+const router = express.Router();
+const { generatePasswordResetToken,sendPasswordResetEmail } = require("./sendpasswordresetemail"); // Implement this function to generate a reset token
+
+router.post("/reset-password", (req, res) => {
+  const { email } = req.profile;
+
+  // Implement validation for the email address
+
+  // Generate a password reset token (with a limited expiration time)
+  const resetToken = generatePasswordResetToken(email);
+
+  // Send an email with the reset token
+  sendPasswordResetEmail(email, resetToken);
+
+  return res.json({ message: "Password reset link sent. Check your email." });
+});
+
+module.exports = router;
+
+
+================================================================================
+FILE: routes/user.js
+================================================================================
+const express = require("express");
+const router = express.Router();
+const User=("../models/user")
+const { getUserById, getUser, getAllUsers,updateUser,userPurchaseList } = require("../controllers/user");
+const { isSignedIn, isAuthenticated, isAdmin } = require("../controllers/auth");
+const { update } = require("lodash");//It offers a wide range of functions for working with arrays, objects, strings, numbers, and more
+
+router.param("userId", getUserById);
+
+router.get("/user/:userId", isSignedIn, isAuthenticated, getUser);
+router.put("/user/:userId",isSignedIn,isAuthenticated,updateUser);
+router.get("/orders/user/:userId",isSignedIn,isAuthenticated,userPurchaseList);
+
+//router.get("/users",getAllUsers);
+
+module.exports = router;
+
+
+================================================================================
+FILE: src/admin/AddCategory.js
+================================================================================
+import React, { useState } from "react";
+import Base from "../core/Base";
+import { isAutheticated } from "../auth/helper";
+import { Link } from "react-router-dom";
+import { createCategory } from "./helper/adminapicall";
+
+const AddCategory = () => {
+  const [name, setName] = useState("");
+  const [error, setError] = useState(false);
+  const [success, setSuccess] = useState(false);
+
+  const { user, token } = isAutheticated();
+
+  const goBack = () => (
+    <div className="mt-5">
+      <Link className="btn btn-sm btn-success mb-3" to="/admin/dashboard">
+        Admin Home
+      </Link>
+    </div>
+  );
+
+  const handleChange = event => {
+    setError("");
+    setName(event.target.value);
+  };
+
+  const onSubmit = event => {
+    event.preventDefault();
+    setError("");
+    setSuccess(false);
+
+    //backend request fired
+    createCategory(user._id, token, { name }).then(data => {
+      if (data.error) {
+        setError(true);
+      } else {
+        setError("");
+        setName("");
+      }
+    });
+  };
+
+  const successMessage = () => {
+    if (success) {
+      return <h4 className="text-success">Category created successfully</h4>;
+    }
+  };
+
+  const warningMessage = () => {
+    if (error) {
+      return <h4 className="text-success">Failed to create category</h4>;
+    }
+  };
+
+  const myCategoryForm = () => (
+    <form>
+      <div className="form-group">
+        <p className="lead">Enter the category</p>
+        <input
+          type="text"
+          className="form-control my-3"
+          onChange={handleChange}
+          value={name}
+          autoFocus
+          required
+          placeholder="For Ex. Summer"
+        />
+        <button onClick={onSubmit} className="btn btn-outline-info">
+          Create Category
+        </button>
+      </div>
+    </form>
+  );
+
+  return (
+    <Base
+      title="Create a category here"
+      description="Add a new category for new tshirts"
+      className="container bg-info p-4"
+    >
+      <div className="row bg-white rounded">
+        <div className="col-md-8 offset-md-2">
+          {successMessage()}
+          {warningMessage()}
+          {myCategoryForm()}
+          {goBack()}
+        </div>
+      </div>
+    </Base>
+  );
+};
+
+export default AddCategory;
+
+
+================================================================================
+FILE: src/admin/AddProduct.js
+================================================================================
+import React, { useState, useEffect } from "react";
+import Base from "../core/Base";
+import { Link, Redirect } from "react-router-dom";
+import { getCategories, createaProduct } from "./helper/adminapicall";
+import { isAutheticated } from "../auth/helper/index";
+
+const AddProduct = () => {
+  const { user, token } = isAutheticated();
+
+  const [values, setValues] = useState({
+    name: "",
+    description: "",
+    price: "",
+    stock: "",
+    photo: "",
+    categories: [],
+    category: "",
+    loading: false,
+    error: "",
+    createdProduct: "",
+    getaRedirect: false,
+    formData: new FormData(),
+  });
+
+  const {
+    name,
+    description,
+    price,
+    stock,
+    categories,
+    category,
+    loading,
+    error,
+    createdProduct,
+    getaRedirect,
+    formData,
+  } = values;
+
+  const preload = () => {
+    getCategories().then(data => {
+      if (data.error) {
+        setValues({ ...values, error: data.error });
+      } else {
+        setValues({ ...values, categories: data, formData: new FormData() });
+      }
+    });
+  };
+
+  useEffect(() => {
+    preload();
+  }, []);
+
+  const onSubmit = event => {
+    event.preventDefault();
+    setValues({ ...values, error: "", loading: true });
+
+    createaProduct(user._id, token, formData)
+      .then(data => {
+        if (data && data.error) {
+          setValues({ ...values, error: data.error });
+        } else if(data && data.name) {
+          setValues({
+            ...values,
+            name: "",
+            description: "",
+            price: "",
+            stock: "",
+            photo: "",
+            loading: false,
+            createdProduct: data.name,
+          });
+        }
+      })
+      .catch(err => console.log("Error in creating product: ", err));
+  };
+
+  const handleChange = name => event => {
+    const value = name === "photo" ? event.target.files[0] : event.target.value;
+    formData.set(name, value);
+    setValues({ ...values, [name]: value });
+  };
+
+  const successMessage = () => (
+    <div
+      className="alert alert-success mt-3"
+      style={{ display: createdProduct ? "" : "none" }}
+    >
+      {createdProduct} created successfully!
+    </div>
+  );
+
+  const errorMessage = () => (
+    <div
+      className="alert alert-danger mt-3"
+      style={{ display: error ? "" : "none" }}
+    >
+      {error}
+    </div>
+  );
+
+  return (
+    <Base
+      title="Add a product here!"
+      description="Welcome to product creation section"
+      className="container bg-info p-4"
+    >
+      {successMessage()}
+      {errorMessage()}
+      <Link to="/admin/dashboard" className="btn btn-md btn-dark mb-3">
+        Admin Home
+      </Link>
+      <div className="row bg-dark text-white rounded">
+        <div className="col-md-8 offset-md-2">
+          <form>
+            <span>Post photo</span>
+            <div className="form-group">
+              <label className="btn btn-block btn-success">
+                <input
+                  onChange={handleChange("photo")}
+                  type="file"
+                  name="photo"
+                  accept="image/*"
+                  placeholder="choose a file"
+                />
+              </label>
+            </div>
+            <div className="form-group">
+              <input
+                onChange={handleChange("name")}
+                className="form-control"
+                placeholder="Name"
+                value={name}
+              />
+            </div>
+            <div className="form-group">
+              <textarea
+                onChange={handleChange("description")}
+                className="form-control"
+                placeholder="Description"
+                value={description}
+              />
+            </div>
+            <div className="form-group">
+              <input
+                onChange={handleChange("price")}
+                type="number"
+                className="form-control"
+                placeholder="Price"
+                value={price}
+              />
+            </div>
+            <div className="form-group">
+              <select
+                onChange={handleChange("category")}
+                className="form-control"
+                placeholder="Category"
+              >
+                <option>Select</option>
+                {categories &&
+                  categories.map((cate, index) => (
+                    <option key={index} value={cate._id}>
+                      {cate.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <div className="form-group">
+              <input
+                onChange={handleChange("stock")}
+                type="number"
+                className="form-control"
+                placeholder="Stock"
+                value={stock}
+              />
+            </div>
+
+            <button
+              type="submit"
+              onClick={onSubmit}
+              className="btn btn-outline-success mb-3"
+            >
+              Create Product
+            </button>
+          </form>
+        </div>
+      </div>
+    </Base>
+  );
+};
+
+export default AddProduct;
+
+
+================================================================================
+FILE: src/admin/helper/adminapicall.js
+================================================================================
+import { API } from "../../backend";
+
+
+//category calls
+export const createCategory = (userId, token, category) => {
+  return fetch(`${API}/category/create/${userId}`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify(category)
+  })
+    .then(response => {
+      return response.json();
+    })
+    .catch(err => console.log(err));
+};
+
+export const getCategory = categoryId => {
+  return fetch(`${API}/category/${categoryId}`, {
+    method: "GET"
+  })
+    .then(response => {
+      return response.json();
+    })
+    .catch(err => console.log(err));
+};
+
+//get all categories
+export const getCategories = () => {
+  return fetch(`${API}/categories`, {
+    method: "GET"
+  })
+    .then(response => {
+      return response.json();
+    })
+    .catch(err => console.log(err));
+};
+
+export const deleteCategory = (categoryId, userId, token) => {
+  return fetch(`${API}/category/${categoryId}/${userId}`, {
+    method: "DELETE",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+  }).then(response => {
+    return response.json();
+  })
+    
+    .catch(err => console.log(err));
+};
+
+export const updateCategory = (categoryId, userId, token, name) => {
+  return fetch(`${API}/category/${categoryId}/${userId}`, {
+    method: "PUT",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ name }),
+  })
+    .then(response => {
+      console.log(response);
+        return response.json();
+      })
+  
+    .catch(err => console.log(err));
+};
+
+//products calls
+
+//create a product
+export const createaProduct = (userId, token, product) => {
+  return fetch(`${API}/product/create/${userId}`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`
+    },
+    body: product
+  })
+    .then(response => {
+      return response.json();
+    })
+    .catch(err => console.log(err));
+};
+
+//get all products
+export const getProducts = () => {
+  return fetch(`${API}/products`, {
+    method: "GET"
+  })
+    .then(response => {
+      return response.json();
+    })
+    .catch(err => console.log(err));
+};
+
+//delete a product
+
+export const deleteProduct = (productId, userId, token) => {
+  return fetch(`${API}/product/${productId}/${userId}`, {
+    method: "DELETE",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`
+    }
+  })
+    .then(response => {
+      return response.json();
+    })
+    .catch(err => console.log(err));
+};
+
+//get a product
+
+export const getProduct = productId => {
+  return fetch(`${API}/product/${productId}`, {
+    method: "GET"
+  })
+    .then(response => {
+      return response.json();
+    })
+    .catch(err => console.log(err));
+};
+
+//update a product
+
+export const updateProduct = (productId, userId, token, product) => {
+  return fetch(`${API}/product/${productId}/${userId}`, {
+    method: "PUT",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`
+    },
+    body: product
+  })
+    .then(response => {
+      return response.json();
+    })
+    .catch(err => console.log(err));
+};
+
+
+
+
+================================================================================
+FILE: src/admin/ManageCategories.js
+================================================================================
+import React, { useState, useEffect } from "react";
+import Base from "../core/Base";
+import { getCategories, updateCategory, deleteCategory } from "./helper/adminapicall";
+import { isAutheticated } from "../auth/helper/index";
+
+const ManageCategories = () => {
+  const [categories, setCategories] = useState([]);
+  const [name, setName] = useState("");
+  const [categoryId, setCategoryId] = useState("");
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState(false);
+
+  const { user, token } = isAutheticated();
+
+  const preload = () => {
+    getCategories().then(data => {
+      if (data.error) {
+        console.log(data.error);
+      } else {
+        setCategories(data);
+      }
+    });
+  };
+
+  useEffect(() => {
+    preload();
+  }, []);
+
+  const handleChange = event => {
+    setError("");
+    setName(event.target.value);
+  };
+
+  const onUpdate = () => {
+    setError("");
+    setSuccess(false);
+  
+    updateCategory(categoryId, user._id, token,  {name} )
+      .then(data => {
+        if (data && data.error) {
+          setError(data.error);
+        } else {
+          setError("");
+          setSuccess(true);
+          preload(); // Reload categories after a successful update
+        }
+      })
+      
+  };
+  
+
+  const onDelete = () => {
+    setError("");
+
+    deleteCategory(categoryId, user._id, token).then(data => {
+      if (data&&data.error) {
+        setError(data.error);
+      } else {
+    
+        preload(); // Reload categories after successful deletion
+      }
+    });
+  };
+
+  
+  const successMessage = () => {
+    return (
+      <div className="row">
+        <div className="col-md-6 offset-sm-3 text-left">
+          <div
+            className="alert alert-danger"
+            style={{ display: success ? "" : "none" }}
+          >
+          
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+
+
+  const errorMessage = () => {
+    return (
+      <div className="row">
+        <div className="col-md-6 offset-sm-3 text-left">
+          <div
+            className="alert alert-danger"
+            style={{ display: error ? "" : "none" }}
+          >
+            {error}
+          </div>
+        </div>
+      </div>
+    );
+  };
+  
+  return (
+    <Base title="Manage Categories" description="Manage your product categories here">
+      <div className="row">
+        <div className="col-6">
+          <h2 className="mb-4">All Categories:</h2>
+
+          <ul className="list-group">
+            {categories.map(category => (
+              <li
+                key={category._id}
+                className="list-group-item d-flex justify-content-between align-items-center"
+              >
+                {category.name}
+                <button
+                  className="btn btn-info"
+                  onClick={() => {
+                    setName(category.name);
+                    setCategoryId(category._id);
+                  }}
+                >
+                  Update
+                </button>
+                <button className="btn btn-danger" onClick={() => onDelete(category._id)}>
+                  Delete
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="col-6">
+          {successMessage()}
+          {errorMessage()}
+          <h2 className="mb-4">Update Category:</h2>
+          <div className="form-group">
+            <input
+              type="text"
+              className="form-control"
+              onChange={handleChange}
+              value={name}
+            />
+          </div>
+          <button className="btn btn-outline-info" onClick={onUpdate}>
+            Update
+          </button>
+        </div>
+      </div>
+    </Base>
+  );
+};
+
+export default ManageCategories;
+
+
+================================================================================
+FILE: src/admin/ManageOrders.js
+================================================================================
+
+
+================================================================================
+FILE: src/admin/ManageProducts.js
+================================================================================
+import React, { useState, useEffect } from "react";
+import Base from "../core/Base";
+import { Link } from "react-router-dom";
+import { isAutheticated } from "../auth/helper";
+import { getProducts, deleteProduct ,updateProduct} from "./helper/adminapicall";
+
+const ManageProducts = () => {
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    // Simulate fetching products from an API
+    // In a real application, you would make an API request here
+    setTimeout(() => {
+      const sampleProducts = [
+        { _id: 1, name: "Product 1" },
+        { _id: 2, name: "Product 2" },
+        { _id: 3, name: "Product 3" },
+      ];
+      setProducts(sampleProducts);
+      setLoading(false);
+    }, 1000);
+  }, []);
+
+  const deleteProduct = (productId) => {
+    // Simulate a delete operation
+    // In a real application, you would make an API request to delete the product
+    const updatedProducts = products.filter((product) => product._id !== productId);
+    setProducts(updatedProducts);
+  };
+
+  if (loading) {
+    return <p>Loading...</p>;
+  }
+
+  return (
+    <div>
+      <h2>Manage Products</h2>
+      <Link to="/admin/dashboard" className="btn btn-info">
+        Admin Home
+      </Link>
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {products.map((product) => (
+            <tr key={product._id}>
+              <td>{product.name}</td>
+              <td>
+                <Link to={`/admin/product/update/${product._id}`} className="btn btn-success">
+                  Update
+                </Link>
+                <button onClick={() => deleteProduct(product._id)} className="btn btn-danger">
+                  Delete
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+};
+
+export default ManageProducts;
+
+
+================================================================================
+FILE: src/admin/UpdateProduct.js
+================================================================================
+import React, { useState, useEffect } from "react";
+import Base from "../core/Base";
+import { Link } from "react-router-dom";
+import { getCategories, getProduct, updateProduct } from "./helper/adminapicall";
+import { isAutheticated } from "../auth/helper/index";
+
+const UpdateProduct = ({ match }) => {
+  const { user, token } = isAutheticated();
+
+  const [values, setValues] = useState({
+    name: "",
+    description: "",
+    price: "",
+    stock: "",
+    photo: "",
+    categories: [],
+    category: "",
+    loading: false,
+    error: "",
+    createdProduct: "",
+    getaRedirect: false,
+    formData: new FormData(),
+  });
+
+  const {
+    name,
+    description,
+    price,
+    stock,
+    categories,
+    category,
+    loading,
+    error,
+    createdProduct,
+    getaRedirect,
+    formData
+  } = values;
+
+  const preload = productId => {
+    getProduct(productId).then(data => {
+      if (data.error) {
+        setValues({ ...values, error: data.error });
+      } else {
+        preloadCategories();
+        setValues({
+          ...values,
+          name: data.name,
+          description: data.description,
+          price: data.price,
+          category: data.category._id,
+          stock: data.stock,
+          formData: new FormData()
+        });
+      }
+    });
+  };
+
+  const preloadCategories = () => {
+    getCategories().then(data => {
+      if (data.error) {
+        setValues({ ...values, error: data.error });
+      } else {
+        setValues({
+          categories: data,
+          formData: new FormData()
+        });
+      }
+    });
+  };
+
+  useEffect(() => {
+    preload(match.params.productId);
+  }, []);
+
+  const onSubmit = event => {
+    event.preventDefault();
+    setValues({ ...values, error: "", loading: true });
+
+    updateProduct(match.params.productId, user._id, token, formData).then(
+      data => {
+        if (data.error) {
+          setValues({ ...values, error: data.error });
+        } else {
+          setValues({
+            ...values,
+            name: "",
+            description: "",
+            price: "",
+            photo: "",
+            stock: "",
+            loading: false,
+            createdProduct: data.name
+          });
+        }
+      }
+    );
+  };
+
+  const handleChange = name => event => {
+    const value = name === "photo" ? event.target.files[0] : event.target.value;
+    formData.set(name, value);
+    setValues({ ...values, [name]: value });
+  };
+
+  const successMessage = () => (
+    <div
+      className="alert alert-success mt-3"
+      style={{ display: createdProduct ? "" : "none" }}
+    >
+      <h4>{createdProduct} updated successfully</h4>
+    </div>
+  );
+
+  const createProductForm = () => (
+    <form>
+      <span>Post photo</span>
+      <div className="form-group">
+        <label className="btn btn-block btn-success">
+          <input
+            onChange={handleChange("photo")}
+            type="file"
+            name="photo"
+            accept="image"
+            placeholder="choose a file"
+          />
+        </label>
+      </div>
+      <div className="form-group">
+        <input
+          onChange={handleChange("name")}
+          name="name"
+          className="form-control"
+          placeholder="Name"
+          value={name}
+        />
+      </div>
+      <div className="form-group">
+        <textarea
+          onChange={handleChange("description")}
+          name="description"
+          className="form-control"
+          placeholder="Description"
+          value={description}
+        />
+      </div>
+      <div className="form-group">
+        <input
+          onChange={handleChange("price")}
+          name="price"
+          type="number"
+          className="form-control"
+          placeholder="Price"
+          value={price}
+        />
+      </div>
+      <div className="form-group">
+        <select
+          onChange={handleChange("category")}
+          name="category"
+          className="form-control"
+        >
+          <option>Select</option>
+          {categories &&
+            categories.map((cate, index) => (
+              <option key={index} value={cate._id}>
+                {cate.name}
+              </option>
+            ))}
+        </select>
+      </div>
+      <div className="form-group">
+        <input
+          onChange={handleChange("stock")}
+          name="stock"
+          type="number"
+          className="form-control"
+          placeholder="Stock"
+          value={stock}
+        />
+      </div>
+
+      <button
+        type="submit"
+        onClick={onSubmit}
+        className="btn btn-outline-success mb-3"
+      >
+        Update Product
+      </button>
+    </form>
+  );
+
+  return (
+    <Base
+      title="Update a product here!"
+      description="Welcome to product update section"
+      className="container bg-info p-4"
+    >
+      <Link to="/admin/dashboard" className="btn btn-md btn-dark mb-3">
+        Admin Home
+      </Link>
+      <div className="row bg-dark text-white rounded">
+        <div className="col-md-8 offset-md-2">
+          {successMessage()}
+          {createProductForm()}
+        </div>
+      </div>
+    </Base>
+  );
+};
+
+export default UpdateProduct;
+
+
+================================================================================
+FILE: src/App.js
+================================================================================
+import React from "react";
+
+export default function App() {
+  return (
+    <div>
+      <h1>Hi</h1>
+    </div>
+  );
+}
+ 
+
+================================================================================
+FILE: src/auth/helper/AdminRoutes.js
+================================================================================
+import React from "react";
+import { Route, Redirect } from "react-router-dom";
+import { isAutheticated } from "./index";
+
+const AdminRoute = ({ component: Component, ...rest }) => {
+  return (
+    <Route
+      {...rest}
+      render={props =>
+        isAutheticated() && isAutheticated().user.role === 1 ? (
+          <Component {...props} />
+        ) : (
+          <Redirect
+            to={{
+              pathname: "/signin",
+              state: { from: props.location }
+            }}
+          />
+        )
+      }
+    />
+  );
+};
+
+export default AdminRoute;
+
+
+================================================================================
+FILE: src/auth/helper/index.js
+================================================================================
+import { API } from "../../backend";
+
+export const signup = user => {
+  return fetch(`${API}/signup`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(user),
+  })
+    .then(response => {
+      return response.json();
+    })
+    .catch(err => console.error(err)); // Use console.error for errors
+};
+
+export const signin = user => {
+  return fetch(`${API}/signin`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(user),
+  })
+    .then(response => {
+      return response.json();
+    })
+    .catch(err => console.error(err)); // Use console.error for errors
+};
+
+export const authenticate = (data, next) => {
+  if (typeof window !== "undefined") {
+    localStorage.setItem("jwt", JSON.stringify(data));
+    next();
+  }
+};
+
+export const signout = next => {
+  if (typeof window !== "undefined") {
+    localStorage.removeItem("jwt");
+    next();
+    // Use a function expression here for consistency
+    return fetch(`${API}/signout`, {
+      method: "GET",
+    })
+      .then(response => response.json()) // Parse response as JSON
+      .then(data => console.log("signout success", data))
+      .catch(err => console.error(err)); // Use console.error for errors
+  }
+};
+
+export const isAutheticated = () => {
+  if (typeof window === "undefined") {
+    return false;
+  }
+  const jwt = localStorage.getItem("jwt");
+  if (jwt) {
+    return JSON.parse(jwt);
+  } else {
+    return false;
+  }
+};
+
+
+================================================================================
+FILE: src/auth/helper/PrivateRoutes.js
+================================================================================
+import React from "react";
+import { Route, Redirect } from "react-router-dom";
+import { isAutheticated } from "./index";
+
+const PrivateRoute = ({ component: Component, ...rest }) => {
+  return (
+    <Route
+      {...rest}
+      render={props =>
+        isAutheticated() ? (
+          <Component {...props} />
+        ) : (
+          <Redirect
+            to={{
+              pathname: "/signin",
+              state: { from: props.location }
+            }}
+          />
+        )
+      }
+    />
+  );
+};
+
+export default PrivateRoute;
+
+
+================================================================================
+FILE: src/backend.js
+================================================================================
+export const API = process.env.REACT_APP_BACKEND;
+
+
+================================================================================
+FILE: src/core/Base.js
+================================================================================
+import React from "react";
+import Menu from "./Menu";
+
+const Base = ({
+  title = "My Title",
+  description = "My desription",
+  className = "bg-dark text-white p-4",
+  children
+}) => (
+  <div>
+    <Menu />
+    <div className="container-fluid">
+      <div className="jumbotron bg-dark text-white text-center">
+        <h2 className="display-4">{title}</h2>
+        <p className="lead">{description}</p>
+      </div>
+      <div className={className}>{children}</div>
+    </div>
+    <footer className="footer bg-dark mt-auto py-3">
+      <div className="container-fluid bg-success text-white text-center py-3">
+        <h4>If you got any questions, feel free to reach out!</h4>
+        <button className="btn btn-warning btn-lg">Contact Us</button>
+      </div>
+      <div className="container">
+        <span className="text-muted">
+          An Amazing <span className="text-white">MERN</span> Bootcamp
+        </span>
+      </div>
+    </footer>
+  </div>
+);
+
+export default Base;
+
+
+================================================================================
+FILE: src/core/Card.js
+================================================================================
+import React, { useState, useEffect } from "react";
+import ImageHelper from "./helper/ImageHelper";
+import { Redirect } from "react-router-dom";
+import { addItemToCart, removeItemFromCart } from "./helper/cartHelper";
+
+const Card = ({
+  product,
+  addtoCart = true,
+  removeFromCart = false,
+  setReload = f => f,
+  //   function(f){return f}
+  reload = undefined
+}) => {
+  const [redirect, setRedirect] = useState(false);
+  const [count, setCount] = useState(product.count);
+
+  const cartTitle = product ? product.name : "A photo from pexels";
+  const cartDescrption = product ? product.description : "Default description";
+  const cartPrice = product ? product.price : "DEFAULT";
+
+  const addToCart = () => {
+    addItemToCart(product, () => setRedirect(true));
+  };
+
+  const getARedirect = redirect => {
+    if (redirect) {
+      return <Redirect to="/cart" />;
+    }
+  };
+
+  const showAddToCart = addtoCart => {
+    return (
+      addtoCart && (
+        <button
+          onClick={addToCart}
+          className="btn btn-block btn-outline-success mt-2 mb-2"
+        >
+          Add to Cart
+        </button>
+      )
+    );
+  };
+
+  const showRemoveFromCart = removeFromCart => {
+    return (
+      removeFromCart && (
+        <button
+          onClick={() => {
+            removeItemFromCart(product._id);
+            setReload(!reload);
+          }}
+          className="btn btn-block btn-outline-danger mt-2 mb-2"
+        >
+          Remove from cart
+        </button>
+      )
+    );
+  };
+  return (
+    <div className="card text-white bg-dark border border-info ">
+      <div className="card-header lead">{cartTitle}</div>
+      <div className="card-body">
+        {getARedirect(redirect)}
+        <ImageHelper product={product} />
+        <p className="lead bg-success font-weight-normal text-wrap">
+          {cartDescrption}
+        </p>
+        <p className="btn btn-success rounded  btn-sm px-4">$ {cartPrice}</p>
+        <div className="row">
+          <div className="col-12">{showAddToCart(addtoCart)}</div>
+          <div className="col-12">{showRemoveFromCart(removeFromCart)}</div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default Card;
+
+
+================================================================================
+FILE: src/core/Cart.js
+================================================================================
+import React, { useState, useEffect } from "react";
+import "../styles.css";
+import { API } from "../backend";
+import Base from "./Base";
+import Card from "./Card";
+import { loadCart } from "./helper/cartHelper";
+import StripeCheckout from "react-stripe-checkout";
+
+const Cart = () => {
+  const [products, setProducts] = useState([]);
+  const [reload, setReload] = useState(false);
+
+  useEffect(() => {
+    setProducts(loadCart());
+  }, [reload]);
+
+  const loadAllProducts = () => {
+    return (
+      <div>
+        <h2>This section is to load products</h2>
+        {products?.map((product, index) => (
+          <Card
+            key={index}
+            product={product}
+            removeFromCart={true}
+            addtoCart={false}
+            setReload={setReload}
+            reload={reload}
+          />
+        ))}
+      </div>
+    );
+  };
+
+  const loadCheckout = () => {
+    if (products.length > 0) {
+      return (
+        <div>
+          <h2>This section for checkout</h2>
+          <StripeCheckout
+            token={handlePaymentSuccess}
+            stripeKey="[REDACTED_STRIPE_PUBLIC_KEY]"
+            name="Your Company Name"
+            amount={calculateTotalAmount()} // Calculate the total amount to charge
+          >
+            <button className="btn btn-success">Proceed to Payment</button>
+          </StripeCheckout>
+        </div>
+      );
+    } else {
+      return (
+        <div>
+          <h2>Your cart is empty</h2>
+        </div>
+      );
+    }
+  };
+
+  const calculateTotalAmount = () => {
+    // Calculate the total amount based on the products in the cart
+    let total = 0;
+    products.forEach((product) => {
+      total += product.price;
+    });
+    return total * 100; // Stripe expects the amount in cents
+  };
+
+  const handlePaymentSuccess = (token) => {
+    // Handle the payment success here, e.g., send the token to your server for processing
+    console.log("Payment successful!",  token );
+    
+  };
+  
+  return (
+    <Base title="Cart Page" description="Ready to checkout">
+      <div className="row text-center">
+        <div className="col-6">{loadAllProducts()}</div>
+        <div className="col-6">{loadCheckout()}</div>
+      </div>
+    </Base>
+  );
+};
+
+export default Cart;
+
+
+================================================================================
+FILE: src/core/helper/cartHelper.js
+================================================================================
+export const addItemToCart = (item, next) => {
+    let cart = [];
+    if (typeof window !== undefined) {
+      if (localStorage.getItem("cart")) {
+        cart = JSON.parse(localStorage.getItem("cart"));
+      }
+      cart.push({
+        ...item,
+        count: 1
+      });
+      localStorage.setItem("cart", JSON.stringify(cart));
+      next();
+    }
+  };
+
+  export const emptyCart = (next) => {
+    if (typeof window !== undefined) {
+      localStorage.removeItem("cart");
+      next();
+    }
+  };
+  
+  // Function to calculate the total amount
+
+  export const loadCart = () => {
+    if (typeof window !== undefined) {
+      if (localStorage.getItem("cart")) {
+        return JSON.parse(localStorage.getItem("cart"));
+      }
+    }
+  };
+  
+  export const removeItemFromCart = productId => {
+    let cart = [];
+    if (typeof window !== undefined) {
+      if (localStorage.getItem("cart")) {
+        cart = JSON.parse(localStorage.getItem("cart"));
+      }
+      cart.map((product, i) => {
+        if (product._id === productId) {
+          cart.splice(i, 1);
+        }
+      });
+      localStorage.setItem("cart", JSON.stringify(cart));
+    }
+    return cart;
+  };
+  
+
+================================================================================
+FILE: src/core/helper/coreapicalls.js
+================================================================================
+import { API } from "../../backend";
+
+export const getProducts = () => {
+  return fetch(`${API}/products`, { method: "GET" })
+    .then(response => {
+      return response.json();
+    })
+    .catch(err => console.log(err));
+};
+
+export const getUser = userId => {
+  return fetch(`${API}/user/${userId}`, {
+    method: "GET"
+  })
+    .then(response => {
+      return response.json();
+    })
+    .catch(err => console.log(err));
+};
+
+
+
+export const createOrder = (userId, token, orderData) => {
+  return fetch(`${API}/order/create/${userId}`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify({ order: orderData })
+  })
+    .then(response => {
+      return response.json();
+    })
+    .catch(err => console.log(err));
+};
+
+
+================================================================================
+FILE: src/core/helper/ImageHelper.js
+================================================================================
+import React from "react";
+import { API } from "../../backend";
+
+const ImageHelper = ({ product }) => {
+  const imageurl = product
+    ? `${API}/product/photo/${product._id}`
+    : `https://images.pexels.com/photos/3561339/pexels-photo-3561339.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940`;
+  return (
+    <div className="rounded border border-success p-2">
+      <img
+        src={imageurl}
+        alt="photo"
+        style={{ maxHeight: "100%", maxWidth: "100%" }}
+        className="mb-3 rounded"
+      />
+    </div>
+  );
+};
+
+export default ImageHelper;
+
+
+================================================================================
+FILE: src/core/Home.js
+================================================================================
+import React, { useState, useEffect } from "react";
+import "../styles.css";
+import { API } from "../backend";
+import Base from "./Base";
+import Card from "./Card";
+import { getProducts } from "../admin/helper/adminapicall";
+
+export default function Home() {
+  const [products, setProducts] = useState([]);
+  const [error, setError] = useState(false);
+
+  const loadAllProduct = () => {
+    getProducts().then(data => {
+      if (data&&data.error) {
+        setError(data.error);
+      } else {
+        setProducts(data);
+      }
+    });
+  };
+
+  useEffect(() => {
+    loadAllProduct();
+  }, []);
+
+  return (
+    <Base title="Home Page" description="Welcome to the Tshirt Store">
+      <div className="row text-center">
+        <h1 className="text-white">All of tshirts</h1>
+        <div className="row">
+          {products?.map((product, index) => {
+            return (
+              <div key={index} className="col-4 mb-4">
+                <Card product={product} />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </Base>
+  );
+}
+
+
+================================================================================
+FILE: src/core/Menu.js
+================================================================================
+import React, { Fragment } from "react";
+import { Link, withRouter } from "react-router-dom";
+import { signout, isAutheticated } from "../auth/helper";
+
+const currentTab = (history, path) => {
+  if (history.location.pathname === path) {
+    return { color: "#2ecc72" };
+  } else {
+    return { color: "#FFFFFF" };
+  }
+};
+
+const Menu = ({ history }) => (
+  <div>
+    <ul className="nav nav-tabs bg-dark">
+      <li className="nav-item">
+        <Link style={currentTab(history, "/")} className="nav-link" to="/">
+          Home
+        </Link>
+      </li>
+      <li className="nav-item">
+        <Link
+          style={currentTab(history, "/cart")}
+          className="nav-link"
+          to="/cart"
+        >
+          Cart
+        </Link>
+      </li>
+      {isAutheticated() && isAutheticated().user.role === 0 && (
+        <li className="nav-item">
+          <Link
+            style={currentTab(history, "/user/dashboard")}
+            className="nav-link"
+            to="/user/dashboard"
+          >
+            U. Dashboard
+          </Link>
+        </li>
+      )}
+      {isAutheticated() && isAutheticated().user.role === 1 && (
+        <li className="nav-item">
+          <Link
+            style={currentTab(history, "/admin/dashboard")}
+            className="nav-link"
+            to="/admin/dashboard"
+          >
+            A. Dashboard
+          </Link>
+        </li>
+      )}
+      {!isAutheticated() && (
+        <Fragment>
+          <li className="nav-item">
+            <Link
+              style={currentTab(history, "/signup")}
+              className="nav-link"
+              to="/signup"
+            >
+              Signup
+            </Link>
+          </li>
+          <li className="nav-item">
+            <Link
+              style={currentTab(history, "/signin")}
+              className="nav-link"
+              to="/signin"
+            >
+              Sign In
+            </Link>
+          </li>
+        </Fragment>
+      )}
+      {isAutheticated() && (
+        <li className="nav-item">
+          <span
+            className="nav-link text-warning"
+            onClick={() => {
+              signout(() => {
+                history.push("/");
+              });
+            }}
+          >
+            Signout
+          </span>
+        </li>
+      )}
+    </ul>
+  </div>
+);
+
+export default withRouter(Menu);
+
+
+================================================================================
+FILE: src/core/orderForm.js
+================================================================================
+import React, { useState, useEffect } from "react";
+import Base from "../core/Base";
+import { isAutheticated } from "../auth/helper";
+import { Link } from "react-router-dom";
+import { createOrder } from "./helper/coreapicalls"; // You should create this helper function
+
+const CreateOrder = () => {
+  const [order, setOrder] = useState({
+    products: [],
+    address: "",
+  });
+  const [error, setError] = useState(false);
+  const [success, setSuccess] = useState(false);
+
+  const { user, token } = isAutheticated();
+
+  // Assume you have a cartItems state to manage the products in the cart
+  const [cartItems, setCartItems] = useState([]);
+
+  // Load cart items from localStorage when the component mounts
+  useEffect(() => {
+    if (localStorage.getItem("cart")) {
+      setCartItems(JSON.parse(localStorage.getItem("cart")));
+    }
+  }, []);
+
+  const goBack = () => (
+    <div className="mt-5">
+      <Link className="btn btn-sm btn-success mb-3" to="/user/dashboard">
+        User Home
+      </Link>
+    </div>
+  );
+
+  const handleChange = (event) => {
+    setError("");
+    setOrder({
+      ...order,
+      address: event.target.value,
+    });
+  };
+
+  const onSubmit = (event) => {
+    event.preventDefault();
+    setError("");
+    setSuccess(false);
+
+    // Merge cart items with the order's products
+    const orderWithProducts = {
+      ...order,
+      products: cartItems,
+    };
+
+    // Backend request to create an order
+    createOrder(user._id, token, orderWithProducts).then((data) => {
+      if (data && data.error) {
+        setError(true);
+      } else {
+        setError(false);
+        setSuccess(true);
+
+        // Clear the cart items from localStorage after the order is created
+        localStorage.removeItem("cart");
+
+        //setOrder({ products: [], address: "" });
+      }
+    });
+  };
+
+  const successMessage = () => {
+    if (success) {
+      return <h4 className="text-success">Order created successfully</h4>;
+    }
+  };
+
+  const warningMessage = () => {
+    if (error) {
+      return <h4 className="text-danger">Failed to create the order</h4>;
+    }
+  };
+
+  const myOrderForm = () => (
+    <form>
+      <div className="form-group">
+        <p className="lead">Enter the shipping address</p>
+        <input
+          type="text"
+          className="form-control my-3"
+          onChange={handleChange}
+          value={order.address}
+          autoFocus
+          required
+          placeholder="Shipping Address"
+        />
+        {/* Display the products in the cart */}
+        <ul>
+          {cartItems.map((item, index) => (
+            <li key={index}>{item.name}</li>
+          ))}
+        </ul>
+        <button onClick={onSubmit} className="btn btn-outline-info">
+          Create Order
+        </button>
+      </div>
+    </form>
+  );
+
+  return (
+    <Base
+      title="Create an order here"
+      description="Review products and add a shipping address for your order"
+      className="container bg-info p-4"
+    >
+      <div className="row bg-white rounded">
+        <div className="col-md-8 offset-md-2">
+          {successMessage()}
+          {warningMessage()}
+          {myOrderForm()}
+          {goBack()}
+        </div>
+      </div>
+    </Base>
+  );
+};
+
+export default CreateOrder;
+
+
+================================================================================
+FILE: src/index.js
+================================================================================
+import React from "react";
+import Routes from "./Routes";
+import ReactDOM from "react-dom/client";
+import {createRoot} from "react-dom/client"
+const root=ReactDOM.createRoot( document.getElementById("root"));
+root.render(<Routes />)
+
+================================================================================
+FILE: src/Routes.js
+================================================================================
+import React from "react";
+import { BrowserRouter, Switch, Route } from "react-router-dom";
+import Home from "./core/Home";
+import Cart from "./core/Cart";
+import OrderForm from "./core/orderForm";
+import Signup from "./user/Signup";
+import Signin from "./user/Signin";
+import AdminRoute from "./auth/helper/AdminRoutes";
+import PrivateRoute from "./auth/helper/PrivateRoutes";
+import UserDashBoard from "./user/UserDashBoard";
+import AdminDashBoard from "./user/AdminDashBoard";
+import AddCategory from "./admin/AddCategory";
+import ManageCategories from "./admin/ManageCategories";
+import ManageProducts from "./admin/ManageProducts";
+import UpdateProduct from "./admin/UpdateProduct";
+import AddProduct from "./admin/AddProduct";
+import UpdatePassword from "./user/updatePassword";
+const Routes = () => {
+  return (
+    <BrowserRouter>
+      <Switch>
+        <Route path="/" exact component={Home} />
+        <Route path="/cart" exact component={Cart} />
+        <Route path="/order" exact component={OrderForm} />
+        <Route path="/update-password" exact component={UpdatePassword}/>
+        <Route path="/signup" exact component={Signup} />
+        <Route path="/signin" exact component={Signin} />
+        <PrivateRoute path="/user/dashboard" exact component={UserDashBoard} />
+        <AdminRoute path="/admin/dashboard" exact component={AdminDashBoard} />
+        <AdminRoute
+          path="/admin/create/category"
+          exact
+          component={AddCategory}
+        />
+        <AdminRoute
+          path="/admin/categories"
+          exact
+          component={ManageCategories}
+        />
+        
+        <AdminRoute path="/admin/create/product" exact component={AddProduct} />
+        <AdminRoute path="/admin/products" exact component={ManageProducts} />
+        <AdminRoute
+          path="/admin/product/update/:productId"
+          exact
+          component={UpdateProduct}
+        />
+      </Switch>
+    </BrowserRouter>
+  );
+};
+
+export default Routes;
+
+
+================================================================================
+FILE: src/style.css
+================================================================================
+.btn,
+.jumbotron,
+.nav:hover{
+    border-radius: 0px;
+}
+body{
+    background-color: #343a40;
+}
+
+footer{
+    position: absolute;
+    bottom: 0px;
+    right:0px;
+    left: 0px;
+}
+
+================================================================================
+FILE: src/styles.css
+================================================================================
+.btn,
+.jumbotron,
+.nav :hover {
+  border-radius: 0px;
+}
+
+body {
+  background: #343a40;
+}
+
+/* footer {
+  position: absolute;
+  bottom: 0px;
+  right: 0px;
+  left: 0px;
+} */
+/* OrderForm.css (You can create a separate CSS file for your component) */
+
+/* Styling the form container */
+.OrderForm {
+  max-width: 400px;
+  margin: 0 auto;
+  padding: 20px;
+  border: 1px solid #ccc;
+  border-radius: 5px;
+  background-color: #fff;
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+}
+
+/* Styling the form elements */
+.OrderForm input {
+  width: 100%;
+  padding: 10px;
+  margin: 10px 0;
+  border: 1px solid #ccc;
+  border-radius: 3px;
+  font-size: 16px;
+}
+
+/* Styling the button */
+.OrderForm button {
+  display: block;
+  width: 100%;
+  padding: 10px;
+  background-color: #007bff; /* Change the color to your preference */
+  color: #fff;
+  border: none;
+  border-radius: 3px;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+/* Styling the button on hover */
+.OrderForm button:hover {
+  background-color: #0056b3; /* Change the color to your preference */
+}
+
+/* OrderForm.css */
+
+/* Styling the popup overlay */
+.order-form-popup-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 1000;
+}
+
+/* Styling the popup form */
+.order-form-popup {
+  background: #fff;
+  padding: 20px;
+  border: 1px solid #ccc;
+  border-radius: 5px;
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.2);
+  max-width: 400px;
+  width: 100%;
+}
+
+/* Add more styles as needed for the form elements, buttons, etc. */
+
+
+================================================================================
+FILE: src/user/AdminDashBoard.js
+================================================================================
+import React from "react";
+import Base from "../core/Base";
+import { isAutheticated } from "../auth/helper/index";
+import { Link } from "react-router-dom";
+
+const AdminDashBoard = () => {
+  const {
+    user: { name, email, role }
+  } = isAutheticated();
+
+  const adminLeftSide = () => {
+    return (
+      <div className="card">
+        <h4 className="card-header bg-dark text-white">Admin Navigation</h4>
+        <ul className="list-group">
+          <li className="list-group-item">
+            <Link to="/admin/create/category" className="nav-link text-success">
+              Create Categories
+            </Link>
+          </li>
+          <li className="list-group-item">
+            <Link to="/admin/categories" className="nav-link text-success">
+              Manage Categories
+            </Link>
+          </li>
+          <li className="list-group-item">
+            <Link to="/admin/create/product" className="nav-link text-success">
+              Create Product
+            </Link>
+          </li>
+          <li className="list-group-item">
+            <Link to="/admin/products" className="nav-link text-success">
+              Manage Products
+            </Link>
+          </li>
+          <li className="list-group-item">
+            <Link to="/admin/orders" className="nav-link text-success">
+              Manage Orders
+            </Link>
+          </li>
+        </ul>
+      </div>
+    );
+  };
+
+  const adminRightSide = () => {
+    return (
+      <div className="card mb-4">
+        <h4 className="card-header">Admin Information</h4>
+        <ul className="list-group">
+          <li className="list-group-item">
+            <span className="badge badge-success mr-2">Name:</span> {name}
+          </li>
+          <li className="list-group-item">
+            <span className="badge badge-success mr-2">Email:</span> {email}
+          </li>
+
+          <li className="list-group-item">
+            <span className="badge badge-danger">Admin Area</span>
+          </li>
+        </ul>
+      </div>
+    );
+  };
+  return (
+    <Base
+      title="Welcome to admin area"
+      description="Manage all of your products here"
+      className="container bg-success p-4"
+    >
+      <div className="row">
+        <div className="col-3">{adminLeftSide()}</div>
+        <div className="col-9">{adminRightSide()}</div>
+      </div>
+    </Base>
+  );
+};
+
+export default AdminDashBoard;
+
+
+================================================================================
+FILE: src/user/helper/userapicalls.js
+================================================================================
+import { API } from "../../backend";
+export const resetPassword = (email) => {
+    return fetch(`${API}/reset-password`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ email }),
+    })
+      .then((response) => response.json())
+      .catch((err) => console.log(err));
+  };
+  
+
+================================================================================
+FILE: src/user/Signin.js
+================================================================================
+import React, { useState } from "react";
+import Base from "../core/Base";
+import { Redirect } from "react-router-dom";
+
+import { signin, authenticate, isAutheticated } from "../auth/helper";
+
+const Signin = () => {
+  const [values, setValues] = useState({
+    email: "nishuk@gmail.com",
+    password: "1234",
+    error: "",
+    loading: false,
+    didRedirect: false
+  });
+
+  const { email, password, error, loading, didRedirect } = values;
+  const { user } = isAutheticated();
+
+  const handleChange = name => event => {
+    setValues({ ...values, error: false, [name]: event.target.value });
+  };
+
+  const onSubmit = event => {
+    event.preventDefault();
+    setValues({ ...values, error: false, loading: true });
+    signin({ email, password })
+      .then(data => {
+        if (data.error) {
+          setValues({ ...values, error: data.error, loading: false });
+        } else {
+          authenticate(data, () => {
+            setValues({
+              ...values,
+              didRedirect: true
+            });
+          });
+        }
+      })
+      .catch(console.log("signin request failed"));
+  };
+
+  const performRedirect = () => {
+    if (didRedirect) {
+      if (user && user.role === 1) {
+        return <Redirect to="/admin/dashboard" />;
+      } else {
+        return <Redirect to="/user/dashboard" />;
+      }
+    }
+    if (isAutheticated()) {
+      return <Redirect to="/" />;
+    }
+  };
+
+  const loadingMessage = () => {
+    return (
+      loading && (
+        <div className="alert alert-info">
+          <h2>Loading...</h2>
+        </div>
+      )
+    );
+  };
+
+  const errorMessage = () => {
+    return (
+      <div className="row">
+        <div className="col-md-6 offset-sm-3 text-left">
+          <div
+            className="alert alert-danger"
+            style={{ display: error ? "" : "none" }}
+          >
+            {error}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const signInForm = () => {
+    return (
+      <div className="row">
+        <div className="col-md-6 offset-sm-3 text-left">
+          <form>
+            <div className="form-group">
+              <label className="text-light">Email</label>
+              <input
+                onChange={handleChange("email")}
+                value={email}
+                className="form-control"
+                type="email"
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="text-light">Password</label>
+              <input
+                onChange={handleChange("password")}
+                value={password}
+                className="form-control"
+                type="password"
+              />
+            </div>
+            <button onClick={onSubmit} className="btn btn-success btn-block">
+              Submit
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <Base title="Sign In page" description="A page for user to sign in!">
+      {loadingMessage()}
+      {errorMessage()}
+      {signInForm()}
+      {performRedirect()}
+
+      <p className="text-white text-center">{JSON.stringify(values)}</p>
+    </Base>
+  );
+};
+
+export default Signin;
+
+
+================================================================================
+FILE: src/user/Signup.js
+================================================================================
+import React, { useState } from "react";
+import Base from "../core/Base";
+import { Link } from "react-router-dom";
+import { signup } from "../auth/helper";
+
+const Signup = () => {
+  const [values, setValues] = useState({
+    name: "",
+    email: "",
+    password: "",
+    error: "",
+    success: false
+  });
+
+  const { name, email, password, error, success } = values;
+
+  const handleChange = name => event => {
+    setValues({ ...values, error: false, [name]: event.target.value });
+  };
+
+  const onSubmit = event => {
+    event.preventDefault();
+    setValues({ ...values, error: false });
+    signup({ name, email, password })
+      .then(data => {
+        if (data.error) {
+          setValues({ ...values, error: data.error, success: false });
+        } else {
+          setValues({
+            ...values,
+            name: "",
+            email: "",
+            password: "",
+            error: "",
+            success: true
+          });
+        }
+      })
+      .catch(console.log("Error in signup"));
+  };
+
+  const signUpForm = () => {
+    return (
+      <div className="row">
+        <div className="col-md-6 offset-sm-3 text-left">
+          <form>
+            <div className="form-group">
+              <label className="text-light">Name</label>
+              <input
+                className="form-control"
+                onChange={handleChange("name")}
+                type="text"
+                value={name}
+              />
+            </div>
+            <div className="form-group">
+              <label className="text-light">Email</label>
+              <input
+                className="form-control"
+                onChange={handleChange("email")}
+                type="email"
+                value={email}
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="text-light">Password</label>
+              <input
+                onChange={handleChange("password")}
+                className="form-control"
+                type="password"
+                value={password}
+              />
+            </div>
+            <button onClick={onSubmit} className="btn btn-success btn-block">
+              Submit
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  };
+
+  const successMessage = () => {
+    return (
+      <div className="row">
+        <div className="col-md-6 offset-sm-3 text-left">
+          <div
+            className="alert alert-success"
+            style={{ display: success ? "" : "none" }}
+          >
+            New account was created successfully. Please
+            <Link to="/signin">Login Here</Link>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const errorMessage = () => {
+    return (
+      <div className="row">
+        <div className="col-md-6 offset-sm-3 text-left">
+          <div
+            className="alert alert-danger"
+            style={{ display: error ? "" : "none" }}
+          >
+            {error}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <Base title="Sign up page" description="A page for user to sign up!">
+      {successMessage()}
+      {errorMessage()}
+      {signUpForm()}
+      <p className="text-white text-center">{JSON.stringify(values)}</p>
+    </Base>
+  );
+};
+
+export default Signup;
+
+
+================================================================================
+FILE: src/user/updatePassword.js
+================================================================================
+import React, { useState } from "react";
+import Base from "../core/Base";
+import { resetPassword } from "./helper/userapicalls";
+
+const PasswordResetRequest = () => {
+  const [email, setEmail] = useState("");
+  const [message, setMessage] = useState("");
+
+  const handleChange = (event) => {
+    setEmail(event.target.value);
+  };
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+
+    resetPassword(email)
+      .then((data) => {
+        if (data&&data.error) {
+          setMessage(data.error);
+        } else {
+          setMessage(data.message);
+        }
+      });
+  };
+
+  return (
+    <Base title="Password Reset Request" description="Enter your email to reset your password">
+      <div className="container">
+        <div className="row">
+          <div className="col-md-6 offset-md-3">
+            <form onSubmit={handleSubmit}>
+              <div className="form-group">
+                <label>Email</label>
+                <input
+                  type="email"
+                  className="form-control"
+                  value={email}
+                  onChange={handleChange}
+                  required
+                />
+              </div>
+              <button type="submit" className="btn btn-primary">
+                Request Password Reset
+              </button>
+            </form>
+            <p>{message}</p>
+          </div>
+        </div>
+      </div>
+    </Base>
+  );
+};
+
+export default PasswordResetRequest;
+
+
+================================================================================
+FILE: src/user/UserDashBoard.js
+================================================================================
+import React, { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
+import "../styles.css";
+import Base from "../core/Base";
+import { getUser } from "../core/helper/coreapicalls";
+import { isAutheticated } from "../auth/helper";
+
+const UserDashboard = () => {
+  const [User, setUsers] = useState();
+  const [reload, setReload] = useState(false);
+  const { user } = isAutheticated();
+
+  return (
+    <Base title="User Page" description="">
+      <div className="row text-center">
+        <div className="col-6">
+          <h3>{user.name}</h3>
+          <h3>{user.email}</h3><br/><br/>
+          <Link to="/update-password">
+            <button className="btn btn-primary">Update Password</button>
+          </Link>
+        </div>
+        <div className="col-6">
+          <Link to="/order">
+            <button className="btn btn-success">Order History</button>
+          </Link>
+        </div>
+      </div>
+    </Base>
+  );
+};
+
+export default UserDashboard;
+
+

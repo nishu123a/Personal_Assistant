@@ -1,0 +1,13 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Notification Service" type="Application" factoryName="Application">
+    <option name="envFilePaths">
+      <option value="$PROJECT_DIR$/Trade-app-api/.env" />
+    </option>
+    <option name="MAIN_CLASS_NAME" value="in.nishusinha.tradeapp.notification_service.NotificationServiceApplication" />
+    <module name="notification-service" />
+    <option name="VM_PARAMETERS" value="-Duser.timezone=Asia/Kolkata" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>

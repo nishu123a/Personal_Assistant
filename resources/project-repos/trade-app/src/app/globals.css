@@ -1,0 +1,198 @@
+@import "tailwindcss";
+
+/* ─── TradeApp Design System: Obsidian Pro Workstation ────────────────────────── */
+
+:root {
+  /* Canvas & Surfaces (Obsidian Pro Dark - Default) */
+  --trade-void: #07080b;
+  --trade-surface: #0d0f17;
+  --trade-surface-elevated: #141824;
+  --trade-surface-glass: rgba(13, 15, 23, 0.75);
+
+  /* Hairline Borders & Dividers */
+  --trade-border-subtle: rgba(255, 255, 255, 0.07);
+  --trade-border-strong: rgba(255, 255, 255, 0.14);
+
+  /* High-Alpha Financial Semantics */
+  --trade-emerald: #00f59b;
+  --trade-emerald-glow: rgba(0, 245, 155, 0.15);
+  --trade-crimson: #ff3b69;
+  --trade-crimson-glow: rgba(255, 59, 105, 0.15);
+  --trade-amber: #f5a623;
+  --trade-cyan: #00d2ff;
+
+  /* Typographic Hierarchy */
+  --trade-text-primary: #f8fafc;
+  --trade-text-secondary: #94a3b8;
+  --trade-text-muted: #475569;
+  --trade-text-accent: #00f59b;
+
+  /* Chart Colors */
+  --chart-candle-up: #00f59b;
+  --chart-candle-down: #ff3b69;
+  --chart-line: #00d2ff;
+  --chart-grid: rgba(255, 255, 255, 0.05);
+  --chart-crosshair: #64748b;
+  --chart-volume: rgba(148, 163, 184, 0.35);
+}
+
+/* Light Mode: Swiss Architectural Minimalist */
+.light {
+  --trade-void: #f8fafc;
+  --trade-surface: #ffffff;
+  --trade-surface-elevated: #f1f5f9;
+  --trade-surface-glass: rgba(255, 255, 255, 0.85);
+
+  --trade-border-subtle: rgba(0, 0, 0, 0.08);
+  --trade-border-strong: rgba(0, 0, 0, 0.16);
+
+  --trade-emerald: #059669;
+  --trade-emerald-glow: rgba(5, 150, 105, 0.12);
+  --trade-crimson: #e11d48;
+  --trade-crimson-glow: rgba(225, 29, 72, 0.12);
+  --trade-amber: #d97706;
+  --trade-cyan: #0284c7;
+
+  --trade-text-primary: #090a0f;
+  --trade-text-secondary: #475569;
+  --trade-text-muted: #94a3b8;
+  --trade-text-accent: #059669;
+
+  --chart-candle-up: #059669;
+  --chart-candle-down: #e11d48;
+  --chart-line: #0284c7;
+  --chart-grid: rgba(0, 0, 0, 0.06);
+  --chart-crosshair: #94a3b8;
+  --chart-volume: rgba(100, 116, 139, 0.25);
+}
+
+/* ─── Tailwind Theme Tokens ─────────────────────────────────────────────────── */
+
+@theme inline {
+  --color-void: var(--trade-void);
+  --color-surface: var(--trade-surface);
+  --color-surface-elevated: var(--trade-surface-elevated);
+  --color-surface-glass: var(--trade-surface-glass);
+
+  --color-border-subtle: var(--trade-border-subtle);
+  --color-border-strong: var(--trade-border-strong);
+
+  --color-emerald: var(--trade-emerald);
+  --color-emerald-glow: var(--trade-emerald-glow);
+  --color-crimson: var(--trade-crimson);
+  --color-crimson-glow: var(--trade-crimson-glow);
+  --color-amber: var(--trade-amber);
+  --color-cyan: var(--trade-cyan);
+
+  --color-text-primary: var(--trade-text-primary);
+  --color-text-secondary: var(--trade-text-secondary);
+  --color-text-muted: var(--trade-text-muted);
+  --color-text-accent: var(--trade-text-accent);
+
+  --color-chart-candle-up: var(--chart-candle-up);
+  --color-chart-candle-down: var(--chart-candle-down);
+  --color-chart-line: var(--chart-line);
+  --color-chart-grid: var(--chart-grid);
+  --color-chart-crosshair: var(--chart-crosshair);
+  --color-chart-volume: var(--chart-volume);
+
+  --font-sans: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Geist Mono", "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+}
+
+/* ─── Base Styles ───────────────────────────────────────────────────────────── */
+
+html {
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background-color: var(--trade-void);
+  color: var(--trade-text-primary);
+  font-family: var(--font-sans);
+  overflow-x: clip;
+  min-height: 100vh;
+}
+
+/* Monospace Tabular Numerics for All Financial Data */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-family: var(--font-mono);
+}
+
+/* Custom Tactical Scrollbar */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--trade-border-strong);
+  border-radius: 2px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--trade-text-muted);
+}
+
+/* Neon Focus Rings */
+*:focus-visible {
+  outline: 1.5px solid var(--trade-emerald);
+  outline-offset: 2px;
+}
+
+/* Real-Time Price Tick Glow Animations */
+@keyframes tick-up {
+  0% {
+    background-color: var(--trade-emerald-glow);
+    color: var(--trade-emerald);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes tick-down {
+  0% {
+    background-color: var(--trade-crimson-glow);
+    color: var(--trade-crimson);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.animate-tick-up {
+  animation: tick-up 500ms ease-out;
+}
+
+.animate-tick-down {
+  animation: tick-down 500ms ease-out;
+}
+
+/* High-Frequency Ticker Marquee */
+@keyframes ticker-scroll {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-ticker {
+  display: flex;
+  width: max-content;
+  animation: ticker-scroll 35s linear infinite;
+}
+
+.animate-ticker:hover {
+  animation-play-state: paused;
+}
+

@@ -1,0 +1,32 @@
+server:
+  port: ${MARKET_SERVICE_PORT}
+
+spring:
+  datasource:
+    url: ${MARKET_DB_URL:jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5431}/${POSTGRES_DB:tradeapp_db}}
+    username: ${MARKET_DB_USERNAME:${POSTGRES_USER}}
+    password: ${MARKET_DB_PASSWORD:${POSTGRES_PASSWORD}}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    database-platform: org.hibernate.dialect.PostgreSQLDialect
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
+
+tradeapp:
+  market:
+    topic: ${tradeapp_PRICE_TOPIC:tradeapp.market.prices}
+    history:
+      years: ${tradeapp_MARKET_HISTORY_YEARS:10}
+      interval: ${tradeapp_MARKET_HISTORY_INTERVAL:SECONDS}
+      generation-delay-ms: ${tradeapp_MARKET_GENERATION_DELAY_MS:1000}
+
+springdoc:
+  packages-to-scan: in.nishusinha.tradeapp.market_service.controllers

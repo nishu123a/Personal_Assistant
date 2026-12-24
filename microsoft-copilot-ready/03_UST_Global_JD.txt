@@ -1,0 +1,35 @@
+UST Global — Java Full Stack Developer - II (Job ID: 70191)
+Source: https://usource.ripplehire.com/candidate/ (detail/job/70191)
+
+BACKEND & JAVA REQUIREMENTS:
+- Strong Java 17 programming skills.
+- Core Spring Framework, Dependency Injection, and Spring configuration.
+- Microservices architecture and REST API development.
+- Hibernate, JDBC, and Maven.
+- Working knowledge of SOAP and Apache CXF.
+- OOP, SOLID principles, and design patterns.
+
+FRONTEND DEVELOPMENT:
+- Angular or React with TypeScript.
+- HTML5, CSS3, and responsive UI development.
+- RxJS for Angular or equivalent React asynchronous/state management.
+- Angular Material, PrimeNG, Bootstrap, or equivalent UI libraries.
+
+DATABASE & INTEGRATION:
+- Oracle SQL and relational database concepts.
+- Query writing, optimization, and data-access implementation.
+- Frontend-backend API integration.
+
+CLOUD & ENGINEERING PRACTICES:
+- AWS and Docker fundamentals.
+- Git and CI/CD pipelines.
+- JUnit, Mockito, and frontend unit testing.
+- JWT authentication and application security.
+- GitHub Copilot, Kiro, or equivalent GenAI coding assistants.
+
+RESPONSIBILITIES:
+1. Design and implement enterprise-grade full stack applications.
+2. Develop reusable frontend components and scalable Java services.
+3. Integrate REST and SOAP-based services.
+4. Write efficient database queries and implement ORM solutions.
+5. Build secure, maintainable, and testable code.
